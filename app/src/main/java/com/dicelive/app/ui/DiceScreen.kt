@@ -2,17 +2,13 @@ package com.dicelive.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -83,9 +79,7 @@ fun DiceScreen(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
-
+    Box(modifier = modifier.fillMaxSize()) {
         // Full-screen edge-to-edge 3D OpenGL canvas behind all system bars & floating overlays
         FullScreenDiceViewport(
             physicsWorld = viewModel.physicsWorld,
@@ -97,53 +91,32 @@ fun DiceScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        if (isLandscape) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxHeight()
-                    .widthIn(max = 300.dp)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
-            ) {
-                ResultBanner(uiState = uiState)
-                PowerChargeIndicator(chargeState = uiState.chargeState)
-                DiceControls(
-                    diceCount = uiState.diceCount,
-                    onSelectDiceCount = onSelectCountCallback
-                )
-            }
-        } else {
-            // Top floating result banner
-            ResultBanner(
-                uiState = uiState,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            )
+        // Top floating result banner
+        ResultBanner(
+            uiState = uiState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        )
 
-            // Bottom floating power meter + 1 Die / 2 Dice selector
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .widthIn(max = 360.dp)
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                PowerChargeIndicator(chargeState = uiState.chargeState)
-                DiceControls(
-                    diceCount = uiState.diceCount,
-                    onSelectDiceCount = onSelectCountCallback
-                )
-            }
+        // Bottom floating power meter + 1 Die / 2 Dice selector
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = 360.dp)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            PowerChargeIndicator(chargeState = uiState.chargeState)
+            DiceControls(
+                diceCount = uiState.diceCount,
+                onSelectDiceCount = onSelectCountCallback
+            )
         }
     }
 }
