@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DiceLive 3D</string>
+
+    <!-- Controls -->
+    <string name="roll_button">Roll</string>
+    <string name="rolling_label">Rolling…</string>
+    <string name="reset_button">Reset / Center</string>
+    <string name="one_die_option">1 Die</string>
+    <string name="two_dice_option">2 Dice</string>
+    <string name="dice_count_selector_cd">Select number of dice</string>
+
+    <!-- Results -->
+    <string name="die_one_label">Die 1</string>
+    <string name="die_two_label">Die 2</string>
+    <string name="total_label">Total</string>
+    <string name="ready_prompt">Tap the board, press Roll, or shake to roll</string>
+    <string name="shake_hint">Tap board or shake phone</string>
+    <string name="result_placeholder">—</string>
+    <string name="tray_viewport_cd">3D dice tray. Tap to roll the dice.</string>
+</resources>
