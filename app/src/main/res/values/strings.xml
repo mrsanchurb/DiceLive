@@ -14,8 +14,16 @@
     <string name="die_one_label">Die 1</string>
     <string name="die_two_label">Die 2</string>
     <string name="total_label">Total</string>
-    <string name="ready_prompt">Tap the board, press Roll, or shake to roll</string>
-    <string name="shake_hint">Tap board or shake phone</string>
+    <string name="ready_prompt">Tap to roll • Hold to power up • Double tap to reset</string>
+    <string name="shake_hint">Tap to roll • Hold for power • Double tap to reset</string>
     <string name="result_placeholder">—</string>
-    <string name="tray_viewport_cd">3D dice tray. Tap to roll the dice.</string>
+    <string name="tray_viewport_cd">3D dice tray. Tap to roll, hold to charge roll power, double tap to reset.</string>
+
+    <!-- Hold Power Charge -->
+    <string name="power_level_format">Power %1$d / %2$d</string>
+    <string name="power_level_1">Normal</string>
+    <string name="power_level_2">Firm</string>
+    <string name="power_level_3">Strong</string>
+    <string name="power_level_4">Hard</string>
+    <string name="power_level_5">MAX</string>
 </resources>

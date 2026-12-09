@@ -11,14 +11,14 @@ A lightweight, fast Android 3D dice roller built with **Kotlin**, **Jetpack Comp
   - Felt dice tray with visible wooden rim walls so dice always bounce back into view.
   - Fixed-timestep 3D physics (`240 Hz` sub-steps) with gravity, vertex-vs-plane bounce/friction impulses, randomized 3-axis throw torque, and 3D OBB-vs-OBB (SAT) die-to-die collisions.
   - Procedural crisp D6 pip atlas (opposite faces sum to 7), Blinn-Phong lighting, and height-responsive drop shadows.
-- **Three Roll Triggers:**
-  - Primary **Roll** button.
-  - Tap anywhere on the 3D dice tray (drags are ignored).
-  - Shake the device via `Sensor.TYPE_ACCELEROMETER` (with threshold + cooldown; requires **no** runtime permissions).
+- **Gesture-First Controls:**
+  - **Single tap** anywhere on the 3D board for a normal roll (Power Level 1).
+  - **Press & hold** (up to 5 seconds) to charge throw force across **5 power levels** (`Level 1` Normal → `Level 5` MAX) with live 5-segment gauge and haptic feedback; release to throw.
+  - **Double tap** anywhere on the 3D board to reset and center the dice.
+  - **Shake** the device via `Sensor.TYPE_ACCELEROMETER` (with threshold + cooldown; requires **no** runtime permissions).
 - **Clear Result Detection & Display:**
   - Automatically detects when all active dice come to rest and computes each die's upward-facing number (`1..6`).
   - Displays individual die values (`Die 1`, `Die 2`) and the **Total** sum when 2 dice are active.
-- **Reset / Center:** Instantly centers active dice on the tray at any time.
 
 ---
 

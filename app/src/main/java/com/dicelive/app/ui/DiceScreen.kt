@@ -35,6 +35,7 @@ import com.dicelive.app.physics.DicePhysicsWorld
 import com.dicelive.app.rendering.DiceSurfaceView
 import com.dicelive.app.sensor.ShakeDetector
 import com.dicelive.app.ui.components.DiceControls
+import com.dicelive.app.ui.components.PowerChargeIndicator
 import com.dicelive.app.ui.components.ResultBanner
 
 /**
@@ -49,9 +50,12 @@ fun DiceScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val onRollCallback by rememberUpdatedState(newValue = viewModel::rollDice)
+    val onRollCallback by rememberUpdatedState(newValue = { viewModel.rollDice() })
     val onResetCallback by rememberUpdatedState(newValue = viewModel::resetDice)
     val onSelectCountCallback by rememberUpdatedState(newValue = viewModel::selectDiceCount)
+    val onChargeUpdateCallback by rememberUpdatedState(newValue = viewModel::onChargeUpdated)
+    val onChargeReleaseCallback by rememberUpdatedState(newValue = viewModel::onChargeReleased)
+    val onChargeCancelCallback by rememberUpdatedState(newValue = viewModel::onChargeCancelled)
 
     // Register accelerometer shake detector only while lifecycle is resumed
     val shakeDetector = remember(context) {
@@ -82,10 +86,14 @@ fun DiceScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isLandscape = maxWidth > maxHeight && maxWidth >= 560.dp
 
-        // Full-screen edge-to-edge 3D OpenGL canvas behind all system bars & floating controls
+        // Full-screen edge-to-edge 3D OpenGL canvas behind all system bars & floating overlays
         FullScreenDiceViewport(
             physicsWorld = viewModel.physicsWorld,
             onTapTray = onRollCallback,
+            onDoubleTapTray = onResetCallback,
+            onChargeUpdate = onChargeUpdateCallback,
+            onChargeRelease = onChargeReleaseCallback,
+            onChargeCancel = onChargeCancelCallback,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -94,7 +102,7 @@ fun DiceScreen(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .widthIn(max = 320.dp)
+                    .widthIn(max = 300.dp)
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -102,12 +110,10 @@ fun DiceScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
             ) {
                 ResultBanner(uiState = uiState)
+                PowerChargeIndicator(chargeState = uiState.chargeState)
                 DiceControls(
                     diceCount = uiState.diceCount,
-                    isRolling = uiState.isRolling,
-                    onSelectDiceCount = onSelectCountCallback,
-                    onRoll = onRollCallback,
-                    onReset = onResetCallback
+                    onSelectDiceCount = onSelectCountCallback
                 )
             }
         } else {
@@ -121,19 +127,23 @@ fun DiceScreen(
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             )
 
-            // Bottom floating control bar
-            DiceControls(
-                diceCount = uiState.diceCount,
-                isRolling = uiState.isRolling,
-                onSelectDiceCount = onSelectCountCallback,
-                onRoll = onRollCallback,
-                onReset = onResetCallback,
+            // Bottom floating power meter + 1 Die / 2 Dice selector
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .widthIn(max = 360.dp)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            )
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                PowerChargeIndicator(chargeState = uiState.chargeState)
+                DiceControls(
+                    diceCount = uiState.diceCount,
+                    onSelectDiceCount = onSelectCountCallback
+                )
+            }
         }
     }
 }
@@ -142,11 +152,19 @@ fun DiceScreen(
 private fun FullScreenDiceViewport(
     physicsWorld: DicePhysicsWorld,
     onTapTray: () -> Unit,
+    onDoubleTapTray: () -> Unit,
+    onChargeUpdate: (Long) -> Unit,
+    onChargeRelease: (Long) -> Unit,
+    onChargeCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnTap by rememberUpdatedState(newValue = onTapTray)
+    val latestOnDoubleTap by rememberUpdatedState(newValue = onDoubleTapTray)
+    val latestOnChargeUpdate by rememberUpdatedState(newValue = onChargeUpdate)
+    val latestOnChargeRelease by rememberUpdatedState(newValue = onChargeRelease)
+    val latestOnChargeCancel by rememberUpdatedState(newValue = onChargeCancel)
     val viewportCd = stringResource(R.string.tray_viewport_cd)
 
     val surfaceView = remember(context, physicsWorld) {
@@ -180,6 +198,10 @@ private fun FullScreenDiceViewport(
             factory = { surfaceView },
             update = { view ->
                 view.onTapTray = { latestOnTap() }
+                view.onDoubleTapTray = { latestOnDoubleTap() }
+                view.onChargeUpdate = { holdMs -> latestOnChargeUpdate(holdMs) }
+                view.onChargeRelease = { holdMs -> latestOnChargeRelease(holdMs) }
+                view.onChargeCancel = { latestOnChargeCancel() }
             },
             modifier = Modifier.fillMaxSize()
         )

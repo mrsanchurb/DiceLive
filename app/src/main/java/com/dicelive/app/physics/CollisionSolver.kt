@@ -12,6 +12,7 @@ import kotlin.math.sqrt
 class CollisionSolver(
     private val trayHalfWidth: Float,
     private val trayHalfDepth: Float,
+    private val ceilingHeight: Float = 6.2f,
     private val floorRestitution: Float = 0.42f,
     private val wallRestitution: Float = 0.56f,
     private val dieRestitution: Float = 0.48f,
@@ -61,6 +62,12 @@ class CollisionSolver(
 
         // Front wall: z <= trayHalfDepth -> -z >= -trayHalfDepth, normal (0, 0, -1)
         if (resolvePlane(die, nx = 0f, ny = 0f, nz = -1f, planeOffset = -trayHalfDepth, wallRestitution, wallFriction)) {
+            die.updateWorldVertices()
+        }
+
+        // Invisible ceiling plane: y <= ceilingHeight -> -y >= -ceilingHeight, normal (0, -1, 0)
+        // Keeps max-power (Level 5) throws smoothly inside the camera's view.
+        if (resolvePlane(die, nx = 0f, ny = -1f, nz = 0f, planeOffset = -ceilingHeight, wallRestitution * 0.6f, 0.1f)) {
             die.updateWorldVertices()
         }
 

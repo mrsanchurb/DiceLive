@@ -101,6 +101,43 @@ class DiceViewModelTest {
         assertNull(state.totalSum)
     }
 
+    @Test
+    fun `powerLevelForHoldMs maps zero to five seconds across five levels`() {
+        assertEquals(1, DiceViewModel.powerLevelForHoldMs(0L))
+        assertEquals(1, DiceViewModel.powerLevelForHoldMs(999L))
+        assertEquals(2, DiceViewModel.powerLevelForHoldMs(1_000L))
+        assertEquals(2, DiceViewModel.powerLevelForHoldMs(1_999L))
+        assertEquals(3, DiceViewModel.powerLevelForHoldMs(2_500L))
+        assertEquals(4, DiceViewModel.powerLevelForHoldMs(3_200L))
+        assertEquals(5, DiceViewModel.powerLevelForHoldMs(4_000L))
+        assertEquals(5, DiceViewModel.powerLevelForHoldMs(5_000L))
+        assertEquals(5, DiceViewModel.powerLevelForHoldMs(9_000L))
+    }
+
+    @Test
+    fun `charge update release and cancel manage chargeState and trigger roll`() {
+        var nowMs = 2_000L
+        val world = DicePhysicsWorld(random = Random(88))
+        val vm = DiceViewModel(physicsWorld = world, timeProvider = { nowMs })
+
+        vm.onChargeUpdated(holdDurationMs = 2_500L)
+        assertTrue(vm.uiState.value.chargeState.isCharging)
+        assertEquals(3, vm.uiState.value.chargeState.powerLevel)
+        assertEquals(0.5f, vm.uiState.value.chargeState.progress, 0.001f)
+
+        vm.onChargeCancelled()
+        assertEquals(false, vm.uiState.value.chargeState.isCharging)
+        assertEquals(RollStatus.READY, vm.uiState.value.rollStatus)
+
+        vm.onChargeUpdated(holdDurationMs = 5_000L)
+        assertEquals(5, vm.uiState.value.chargeState.powerLevel)
+        assertEquals(1.0f, vm.uiState.value.chargeState.progress, 0.001f)
+
+        vm.onChargeReleased(holdDurationMs = 5_000L)
+        assertEquals(false, vm.uiState.value.chargeState.isCharging)
+        assertEquals(RollStatus.ROLLING, vm.uiState.value.rollStatus)
+    }
+
     private fun stepWorldUntilSettled(world: DicePhysicsWorld) {
         val dt = 1f / 60f
         var elapsed = 0f

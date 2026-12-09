@@ -155,6 +155,74 @@ class DicePhysicsWorldTest {
         assertEquals(die.halfSize, die.posY, 1e-4f)
     }
 
+    @Test
+    fun `all five roll power levels stay inside tray and settle cleanly`() {
+        for (powerLevel in 1..5) {
+            val world = DicePhysicsWorld(random = Random(200 + powerLevel))
+            world.setDiceCount(DiceCount.TWO)
+
+            var settledResults: List<DieResult>? = null
+            world.listener = object : DicePhysicsWorld.Listener {
+                override fun onRollStarted(diceCount: DiceCount) = Unit
+                override fun onRollSettled(diceCount: DiceCount, results: List<DieResult>) {
+                    settledResults = results
+                }
+            }
+
+            world.roll(powerLevel = powerLevel)
+            stepUntilSettled(world, maxSeconds = 10f)
+
+            assertFalse("Power level $powerLevel did not settle", world.isRolling())
+            assertNotNull(settledResults)
+            assertEquals(2, settledResults!!.size)
+
+            val transforms = world.snapshotRenderTransforms()
+            for (t in transforms) {
+                assertTrue("Level $powerLevel X out of bounds: ${t.posX}", abs(t.posX) <= world.trayHalfWidth + 0.01f)
+                assertTrue("Level $powerLevel Z out of bounds: ${t.posZ}", abs(t.posZ) <= world.trayHalfDepth + 0.01f)
+                assertEquals(t.halfSize, t.posY, 0.03f)
+            }
+        }
+    }
+
+    @Test
+    fun `settling a die never jumps orientation or swaps faces when stopping`() {
+        val dt = 1f / 60f
+        for (seed in 1..15) {
+            val world = DicePhysicsWorld(random = Random(seed * 31))
+            world.setDiceCount(DiceCount.ONE)
+            world.roll(powerLevel = (seed % 5) + 1)
+
+            var prev = world.snapshotRenderTransforms().single()
+            var prevFace = world.readCurrentResults().single().faceValue
+            var elapsed = 0f
+            while (world.isRolling() && elapsed < 10f) {
+                prev = world.snapshotRenderTransforms().single()
+                prevFace = world.readCurrentResults().single().faceValue
+                world.step(dt)
+                elapsed += dt
+            }
+
+            assertFalse("Seed $seed did not settle", world.isRolling())
+            val finalTransform = world.snapshotRenderTransforms().single()
+            val finalFace = world.readCurrentResults().single().faceValue
+
+            assertEquals("Top face must not change on final settle frame (seed=$seed)", prevFace, finalFace)
+
+            // Quaternion dot product near 1.0 proves zero yaw jump or sudden rotation on stop
+            val quatDot = abs(
+                prev.quatX * finalTransform.quatX +
+                    prev.quatY * finalTransform.quatY +
+                    prev.quatZ * finalTransform.quatZ +
+                    prev.quatW * finalTransform.quatW
+            )
+            assertTrue(
+                "Seed $seed jumped orientation on settle (quatDot=$quatDot)",
+                quatDot > 0.999f
+            )
+        }
+    }
+
     private fun stepUntilSettled(world: DicePhysicsWorld, maxSeconds: Float = 8f) {
         val dt = 1f / 60f
         var elapsed = 0f

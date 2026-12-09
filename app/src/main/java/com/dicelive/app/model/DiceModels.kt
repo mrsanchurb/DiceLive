@@ -30,6 +30,22 @@ data class DieResult(
 )
 
 /**
+ * Live state of a press-and-hold power charge (5 levels across 0..5 seconds).
+ */
+data class RollChargeState(
+    val isCharging: Boolean = false,
+    val powerLevel: Int = MIN_POWER_LEVEL,
+    val progress: Float = 0f
+) {
+    companion object {
+        const val MIN_POWER_LEVEL: Int = 1
+        const val MAX_POWER_LEVEL: Int = 5
+        const val MAX_HOLD_DURATION_MS: Long = 5_000L
+        const val HOLD_ACTIVATION_MS: Long = 220L
+    }
+}
+
+/**
  * Immutable UI state exposed by [com.dicelive.app.ui.DiceViewModel].
  */
 data class DiceUiState(
@@ -37,7 +53,8 @@ data class DiceUiState(
     val rollStatus: RollStatus = RollStatus.READY,
     val results: List<DieResult> = emptyList(),
     val totalSum: Int? = null,
-    val rollGeneration: Long = 0L
+    val rollGeneration: Long = 0L,
+    val chargeState: RollChargeState = RollChargeState()
 ) {
     val isRolling: Boolean
         get() = rollStatus == RollStatus.ROLLING

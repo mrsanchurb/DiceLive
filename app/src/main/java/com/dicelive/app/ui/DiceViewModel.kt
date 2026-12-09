@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.dicelive.app.model.DiceCount
 import com.dicelive.app.model.DiceUiState
 import com.dicelive.app.model.DieResult
+import com.dicelive.app.model.RollChargeState
 import com.dicelive.app.model.RollStatus
 import com.dicelive.app.physics.DicePhysicsWorld
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,13 +71,55 @@ class DiceViewModel(
     }
 
     /**
-     * Triggers a 3D physics roll (from Roll button, tray tap, or shake) with a brief debounce.
+     * Triggers a 3D physics roll (from tap, hold-release, or shake) with a brief debounce.
+     *
+     * @param powerLevel Throw force level from 1 (normal tap) to 5 (max 5-second hold).
      */
-    fun rollDice() {
+    fun rollDice(powerLevel: Int = RollChargeState.MIN_POWER_LEVEL) {
         val now = timeProvider()
         if (now - lastRollTriggerMs < rollCooldownMs) return
         lastRollTriggerMs = now
-        physicsWorld.roll()
+        val clampedLevel = powerLevel.coerceIn(
+            RollChargeState.MIN_POWER_LEVEL,
+            RollChargeState.MAX_POWER_LEVEL
+        )
+        clearChargeState()
+        physicsWorld.roll(clampedLevel)
+    }
+
+    /**
+     * Updates the live 5-level charge indicator while the user holds down on the 3D tray.
+     */
+    fun onChargeUpdated(holdDurationMs: Long) {
+        val clampedMs = holdDurationMs.coerceIn(0L, RollChargeState.MAX_HOLD_DURATION_MS)
+        val progress = clampedMs.toFloat() / RollChargeState.MAX_HOLD_DURATION_MS.toFloat()
+        val level = powerLevelForHoldMs(clampedMs)
+
+        _uiState.update { current ->
+            current.copy(
+                chargeState = RollChargeState(
+                    isCharging = true,
+                    powerLevel = level,
+                    progress = progress
+                )
+            )
+        }
+    }
+
+    /**
+     * Releases a charged hold and immediately throws the dice at the corresponding power level (1..5).
+     */
+    fun onChargeReleased(holdDurationMs: Long) {
+        val level = powerLevelForHoldMs(holdDurationMs)
+        clearChargeState()
+        rollDice(powerLevel = level)
+    }
+
+    /**
+     * Cancels an active charge without triggering a roll.
+     */
+    fun onChargeCancelled() {
+        clearChargeState()
     }
 
     /**
@@ -90,8 +133,16 @@ class DiceViewModel(
                 diceCount = currentCount,
                 rollStatus = RollStatus.READY,
                 results = emptyList(),
-                totalSum = null
+                totalSum = null,
+                chargeState = RollChargeState()
             )
+        }
+    }
+
+    private fun clearChargeState() {
+        if (!_uiState.value.chargeState.isCharging) return
+        _uiState.update { current ->
+            current.copy(chargeState = RollChargeState())
         }
     }
 
@@ -133,5 +184,22 @@ class DiceViewModel(
 
     companion object {
         const val DEFAULT_ROLL_COOLDOWN_MS: Long = 350L
+
+        /**
+         * Maps press-and-hold duration (0..5000 ms) into 5 discrete throw force levels:
+         * - 0..999 ms -> Level 1 (Normal)
+         * - 1000..1999 ms -> Level 2
+         * - 2000..2999 ms -> Level 3
+         * - 3000..3999 ms -> Level 4
+         * - 4000..5000 ms -> Level 5 (Max)
+         */
+        fun powerLevelForHoldMs(holdDurationMs: Long): Int {
+            val clamped = holdDurationMs.coerceIn(0L, RollChargeState.MAX_HOLD_DURATION_MS)
+            val rawLevel = (clamped / 1_000L).toInt() + 1
+            return rawLevel.coerceIn(
+                RollChargeState.MIN_POWER_LEVEL,
+                RollChargeState.MAX_POWER_LEVEL
+            )
+        }
     }
 }

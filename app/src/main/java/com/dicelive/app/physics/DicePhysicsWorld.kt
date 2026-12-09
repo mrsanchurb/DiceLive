@@ -91,8 +91,11 @@ class DicePhysicsWorld(
 
     /**
      * Launches all active dice upward and forward with randomized spin (torque).
+     *
+     * @param powerLevel Throw strength from 1 (normal single tap) to 5 (max 5-second hold).
      */
-    fun roll() {
+    fun roll(powerLevel: Int = 1) {
+        val clampedLevel = powerLevel.coerceIn(1, 5)
         val activeCountSnapshot = synchronized(worldLock) {
             val count = activeDiceCount.value
             val baseAngle = randomRange(-0.45f, 0.45f)
@@ -110,7 +113,7 @@ class DicePhysicsWorld(
 
                 die.position.set(startX, startY, startZ)
                 randomizeOrientationLocked(die)
-                applyThrowImpulseLocked(die, laneSign, baseAngle)
+                applyThrowImpulseLocked(die, laneSign, baseAngle, clampedLevel)
                 die.wakeUp()
             }
 
@@ -225,10 +228,20 @@ class DicePhysicsWorld(
         die2.resetToRest(posX = candidateX, posZ = candidateZ, faceUp = random.nextInt(1, 7))
     }
 
-    private fun applyThrowImpulseLocked(die: DieBody, laneSign: Float, baseAngle: Float = 0f) {
-        val forwardSpeed = randomRange(4.4f, 6.8f)
-        val lateralSpeed = -laneSign * randomRange(0.4f, 1.4f) + sin(baseAngle) * 1.5f + randomRange(-1.0f, 1.0f)
-        val upwardSpeed = randomRange(4.8f, 6.6f)
+    private fun applyThrowImpulseLocked(
+        die: DieBody,
+        laneSign: Float,
+        baseAngle: Float = 0f,
+        powerLevel: Int = 1
+    ) {
+        val idx = (powerLevel.coerceIn(1, 5) - 1)
+        val linearScale = LINEAR_FORCE_SCALES[idx]
+        val liftScale = LIFT_FORCE_SCALES[idx]
+        val spinScale = SPIN_FORCE_SCALES[idx]
+
+        val forwardSpeed = randomRange(4.4f, 6.8f) * linearScale
+        val lateralSpeed = (-laneSign * randomRange(0.4f, 1.4f) + sin(baseAngle) * 1.5f + randomRange(-1.0f, 1.0f)) * linearScale
+        val upwardSpeed = randomRange(4.8f, 6.6f) * liftScale
 
         die.linearVelocity.set(
             lateralSpeed,
@@ -236,11 +249,11 @@ class DicePhysicsWorld(
             -forwardSpeed * cos(baseAngle)
         )
 
-        // Strong randomized 3-axis angular velocity for natural tumbling
+        // Strong randomized 3-axis angular velocity scaled by throw power
         die.angularVelocity.set(
-            randomSignedSpeed(8.5f, 16.5f),
-            randomSignedSpeed(6.0f, 13.5f),
-            randomSignedSpeed(8.5f, 16.5f)
+            randomSignedSpeed(8.5f, 16.5f) * spinScale,
+            randomSignedSpeed(6.0f, 13.5f) * spinScale,
+            randomSignedSpeed(8.5f, 16.5f) * spinScale
         )
     }
 
@@ -310,17 +323,24 @@ class DicePhysicsWorld(
                 die.angularVelocity.scale(groundAngDamp)
             }
 
-            val linSq = die.linearVelocity.lengthSq()
+            val vx = die.linearVelocity.x
+            val vy = die.linearVelocity.y
+            val vz = die.linearVelocity.z
+            val horizLinSq = vx * vx + vz * vz
+            val linSq = horizLinSq + vy * vy
             val angSq = die.angularVelocity.lengthSq()
             val topAlignment = die.topFaceUpAlignment()
             val isNearFloor = die.position.y <= die.halfSize + 0.08f
 
-            // If nearly stopped while resting slightly cocked on an edge/corner, gently nudge toward flat face
-            if (isNearFloor && linSq < 0.08f && angSq < 0.5f && topAlignment < 0.992f) {
+            // Smoothly settle any small residual tilt onto the nearest face without overshooting
+            if (isNearFloor && horizLinSq < 0.08f && kotlin.math.abs(vy) < 0.35f && angSq < 0.6f && topAlignment < 0.9998f) {
                 die.getTopFaceWorldNormal(tempTopNormal)
                 // torque = topNormal x worldUp(0, 1, 0) = (-topNormal.z, 0, topNormal.x)
                 tempAlignTorque.set(-tempTopNormal.z, 0f, tempTopNormal.x)
-                die.angularVelocity.addScaled(tempAlignTorque, 12f * dt)
+                die.angularVelocity.addScaled(tempAlignTorque, 18f * dt)
+                // Extra angular damping while settling flat so it never overshoots onto another face
+                val settleAngDamp = (1f - 6.0f * dt).coerceAtLeast(0f)
+                die.angularVelocity.scale(settleAngDamp)
             }
 
             // If stacked/elevated on top of the other die and nearly stationary, nudge sideways so it slides off
@@ -338,8 +358,10 @@ class DicePhysicsWorld(
                 die.elevatedStuckTimer = 0f
             }
 
-            // Sleep/settle condition
-            if (isNearFloor && linSq < SLEEP_LIN_VEL_SQ && angSq < SLEEP_ANG_VEL_SQ && topAlignment > 0.975f) {
+            // Sleep/settle only once truly flat and still so stopping has zero visual snap.
+            // Check horizontal speed separately because single-substep resting gravity adds ~0.10 u/s to vy.
+            val isVerticallyResting = kotlin.math.abs(vy) < SLEEP_VERT_VEL_MAX
+            if (isNearFloor && horizLinSq < SLEEP_HORIZ_VEL_SQ && isVerticallyResting && angSq < SLEEP_ANG_VEL_SQ && topAlignment > 0.996f) {
                 die.settleTimer += dt
                 if (die.settleTimer >= SETTLE_HOLD_SECONDS) {
                     snapDieFlatLocked(die)
@@ -356,22 +378,21 @@ class DicePhysicsWorld(
     }
 
     /**
-     * Snaps a settled die cleanly to flat on the table while preserving its yaw angle.
+     * Removes any sub-degree residual tilt using the exact shortest-arc quaternion to world up (+Y),
+     * preserving the die's exact top face, side faces, and yaw with zero visual jump.
      */
     private fun snapDieFlatLocked(die: DieBody) {
-        val topFace = die.detectTopFace()
-        // Extract approximate yaw around Y before aligning top face cleanly
-        val forward = die.orientation.rotateVector(Vec3(0f, 0f, 1f))
-        val yaw = if (forward.x * forward.x + forward.z * forward.z > 0.04f) {
-            kotlin.math.atan2(forward.x, forward.z)
-        } else {
-            val right = die.orientation.rotateVector(Vec3(1f, 0f, 0f))
-            kotlin.math.atan2(right.x, right.z)
-        }
+        die.getTopFaceWorldNormal(tempTopNormal)
+        val nx = tempTopNormal.x
+        val ny = tempTopNormal.y
+        val nz = tempTopNormal.z
 
-        val baseFaceQuat = DieBody.orientationForTopFace(topFace)
-        val yawQuat = Quat().setFromAxisAngle(0f, 1f, 0f, yaw)
-        Quat.multiply(yawQuat, baseFaceQuat, die.orientation).normalize()
+        // Shortest-arc quaternion from topNormal -> (0, 1, 0):
+        // q = normalize(cross(n, up), 1 + dot(n, up)) = normalize(-nz, 0, nx, 1 + ny)
+        if (ny < 0.999999f && ny > -0.999f) {
+            val alignQuat = Quat(-nz, 0f, nx, 1f + ny).normalize()
+            Quat.multiply(alignQuat, die.orientation, die.orientation).normalize()
+        }
 
         die.position.y = die.halfSize
         die.linearVelocity.set(0f, 0f, 0f)
@@ -427,12 +448,18 @@ class DicePhysicsWorld(
         private const val GRAVITY: Float = -24.0f
         private const val FIXED_DT: Float = 1f / 240f
         private const val MAX_FRAME_DELTA: Float = 0.05f
-        private const val MAX_SUBSTEPS_PER_FRAME: Int = 16
-        private const val SOLVER_ITERATIONS: Int = 3
+        private const val MAX_SUBSTEPS_PER_FRAME: Int = 24
+        private const val SOLVER_ITERATIONS: Int = 4
 
-        private const val SLEEP_LIN_VEL_SQ: Float = 0.006f
-        private const val SLEEP_ANG_VEL_SQ: Float = 0.04f
-        private const val SETTLE_HOLD_SECONDS: Float = 0.22f
+        // Power level 1 (normal tap) through level 5 (5-second max hold)
+        private val LINEAR_FORCE_SCALES = floatArrayOf(1.00f, 1.32f, 1.68f, 2.08f, 2.55f)
+        private val LIFT_FORCE_SCALES = floatArrayOf(1.00f, 1.15f, 1.32f, 1.50f, 1.72f)
+        private val SPIN_FORCE_SCALES = floatArrayOf(1.00f, 1.25f, 1.55f, 1.88f, 2.25f)
+
+        private const val SLEEP_HORIZ_VEL_SQ: Float = 0.004f
+        private const val SLEEP_VERT_VEL_MAX: Float = 0.18f
+        private const val SLEEP_ANG_VEL_SQ: Float = 0.025f
+        private const val SETTLE_HOLD_SECONDS: Float = 0.16f
         private const val MAX_ROLL_SECONDS: Float = 6.5f
     }
 }
