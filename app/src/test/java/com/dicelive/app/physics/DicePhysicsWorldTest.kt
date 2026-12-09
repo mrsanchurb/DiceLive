@@ -223,6 +223,35 @@ class DicePhysicsWorldTest {
         }
     }
 
+    @Test
+    fun `directional swipe roll at strong level settles cleanly inside tray`() {
+        val directions = listOf(1f to 0f, -1f to 0f, 0f to -1f, 0.7f to -0.7f)
+        for ((index, dir) in directions.withIndex()) {
+            val world = DicePhysicsWorld(random = Random(400 + index))
+            world.setDiceCount(DiceCount.TWO)
+
+            var settledResults: List<DieResult>? = null
+            world.listener = object : DicePhysicsWorld.Listener {
+                override fun onRollStarted(diceCount: DiceCount) = Unit
+                override fun onRollSettled(diceCount: DiceCount, results: List<DieResult>) {
+                    settledResults = results
+                }
+            }
+
+            world.roll(powerLevel = 3, throwDirX = dir.first, throwDirZ = dir.second)
+            stepUntilSettled(world, maxSeconds = 10f)
+
+            assertFalse("Swipe direction $dir did not settle", world.isRolling())
+            assertNotNull(settledResults)
+            assertEquals(2, settledResults!!.size)
+            for (t in world.snapshotRenderTransforms()) {
+                assertTrue(abs(t.posX) <= world.trayHalfWidth + 0.01f)
+                assertTrue(abs(t.posZ) <= world.trayHalfDepth + 0.01f)
+                assertEquals(t.halfSize, t.posY, 0.03f)
+            }
+        }
+    }
+
     private fun stepUntilSettled(world: DicePhysicsWorld, maxSeconds: Float = 8f) {
         val dt = 1f / 60f
         var elapsed = 0f

@@ -102,15 +102,15 @@ class DiceViewModelTest {
     }
 
     @Test
-    fun `powerLevelForHoldMs maps half-second steps across five levels up to 2_5s max`() {
+    fun `powerLevelForHoldMs maps third-second steps across five levels up to max`() {
         assertEquals(1, DiceViewModel.powerLevelForHoldMs(0L))
-        assertEquals(1, DiceViewModel.powerLevelForHoldMs(499L))
-        assertEquals(2, DiceViewModel.powerLevelForHoldMs(500L))
-        assertEquals(2, DiceViewModel.powerLevelForHoldMs(999L))
-        assertEquals(3, DiceViewModel.powerLevelForHoldMs(1_250L))
-        assertEquals(4, DiceViewModel.powerLevelForHoldMs(1_600L))
-        assertEquals(5, DiceViewModel.powerLevelForHoldMs(2_000L))
-        assertEquals(5, DiceViewModel.powerLevelForHoldMs(2_500L))
+        assertEquals(1, DiceViewModel.powerLevelForHoldMs(332L))
+        assertEquals(2, DiceViewModel.powerLevelForHoldMs(333L))
+        assertEquals(2, DiceViewModel.powerLevelForHoldMs(665L))
+        assertEquals(3, DiceViewModel.powerLevelForHoldMs(666L))
+        assertEquals(4, DiceViewModel.powerLevelForHoldMs(1_000L))
+        assertEquals(5, DiceViewModel.powerLevelForHoldMs(1_332L))
+        assertEquals(5, DiceViewModel.powerLevelForHoldMs(1_665L))
         assertEquals(5, DiceViewModel.powerLevelForHoldMs(5_000L))
     }
 
@@ -120,22 +120,38 @@ class DiceViewModelTest {
         val world = DicePhysicsWorld(random = Random(88))
         val vm = DiceViewModel(physicsWorld = world, timeProvider = { nowMs })
 
-        vm.onChargeUpdated(holdDurationMs = 1_250L)
+        vm.onChargeUpdated(holdDurationMs = 833L)
         assertTrue(vm.uiState.value.chargeState.isCharging)
         assertEquals(3, vm.uiState.value.chargeState.powerLevel)
-        assertEquals(0.5f, vm.uiState.value.chargeState.progress, 0.001f)
+        assertEquals(833f / 1_665f, vm.uiState.value.chargeState.progress, 0.001f)
 
         vm.onChargeCancelled()
         assertEquals(false, vm.uiState.value.chargeState.isCharging)
         assertEquals(RollStatus.READY, vm.uiState.value.rollStatus)
 
-        vm.onChargeUpdated(holdDurationMs = 2_500L)
+        vm.onChargeUpdated(holdDurationMs = 1_665L)
         assertEquals(5, vm.uiState.value.chargeState.powerLevel)
         assertEquals(1.0f, vm.uiState.value.chargeState.progress, 0.001f)
 
-        vm.onChargeReleased(holdDurationMs = 2_500L)
+        vm.onChargeReleased(holdDurationMs = 1_665L)
         assertEquals(false, vm.uiState.value.chargeState.isCharging)
         assertEquals(RollStatus.ROLLING, vm.uiState.value.rollStatus)
+    }
+
+    @Test
+    fun `rollBySwipe triggers strong directional roll and settles with total`() {
+        val nowMs = 3_000L
+        val world = DicePhysicsWorld(random = Random(99))
+        val vm = DiceViewModel(physicsWorld = world, timeProvider = { nowMs })
+
+        vm.rollBySwipe(dirX = 0.6f, dirZ = -0.8f)
+        assertEquals(RollStatus.ROLLING, vm.uiState.value.rollStatus)
+
+        stepWorldUntilSettled(world)
+        val settled = vm.uiState.value
+        assertEquals(RollStatus.SETTLED, settled.rollStatus)
+        assertEquals(2, settled.results.size)
+        assertEquals(settled.results[0].faceValue + settled.results[1].faceValue, settled.totalSum)
     }
 
     private fun stepWorldUntilSettled(world: DicePhysicsWorld) {

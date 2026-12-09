@@ -13,7 +13,8 @@ A lightweight, fast Android 3D dice roller built with **Kotlin**, **Jetpack Comp
   - Procedural crisp D6 pip atlas (opposite faces sum to 7), Blinn-Phong lighting, and height-responsive drop shadows.
 - **Gesture-First Controls:**
   - **Single tap** anywhere on the 3D board for a normal roll (Power Level 1).
-  - **Press & hold** (`0.5 s` per level, `2.5 s` max) to charge throw force across **5 power levels** (`Level 1` Normal → `Level 5` MAX) with live 5-segment gauge and haptic feedback; release to throw.
+  - **Press & hold** (`1/3 s` per level, `~1.67 s` max) to charge throw force across **5 power levels** (`Level 1` Normal → `Level 5` MAX) with live 5-segment gauge and haptic feedback; release to throw.
+  - **Swipe / flick** in any direction to launch the dice along that direction at **Strong power (Level 3)**.
   - **Double tap** anywhere on the 3D board to reset and center the dice.
   - **Shake** the device via `Sensor.TYPE_ACCELEROMETER` (with threshold + cooldown; requires **no** runtime permissions).
 - **Clear Result Detection & Display:**

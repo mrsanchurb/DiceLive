@@ -90,12 +90,30 @@ class DicePhysicsWorld(
     }
 
     /**
-     * Launches all active dice upward and forward with randomized spin (torque).
+     * Launches all active dice upward and forward (or along an optional swipe direction)
+     * with randomized spin (torque).
      *
-     * @param powerLevel Throw strength from 1 (normal single tap) to 5 (max 5-second hold).
+     * @param powerLevel Throw strength from 1 (normal single tap) to 5 (max hold).
+     * @param throwDirX Optional world-X swipe direction component.
+     * @param throwDirZ Optional world-Z swipe direction component.
      */
-    fun roll(powerLevel: Int = 1) {
+    fun roll(
+        powerLevel: Int = 1,
+        throwDirX: Float? = null,
+        throwDirZ: Float? = null
+    ) {
         val clampedLevel = powerLevel.coerceIn(1, 5)
+        val hasDirection = throwDirX != null && throwDirZ != null &&
+            (throwDirX * throwDirX + throwDirZ * throwDirZ) > 1e-4f
+
+        val dirLen = if (hasDirection) {
+            kotlin.math.sqrt(throwDirX!! * throwDirX + throwDirZ!! * throwDirZ)
+        } else {
+            1f
+        }
+        val normDirX = if (hasDirection) throwDirX!! / dirLen else 0f
+        val normDirZ = if (hasDirection) throwDirZ!! / dirLen else -1f
+
         val activeCountSnapshot = synchronized(worldLock) {
             val count = activeDiceCount.value
             val baseAngle = randomRange(-0.45f, 0.45f)
@@ -103,17 +121,34 @@ class DicePhysicsWorld(
             for (i in 0 until count) {
                 val die = dicePool[i]
                 val laneSign = if (count == 1) 0f else if (i == 0) -1f else 1f
-                val startX = if (count == 1) {
-                    randomRange(-0.4f, 0.4f)
-                } else {
-                    laneSign * 1.15f + randomRange(-0.15f, 0.15f)
-                }
-                val startZ = trayHalfDepth * 0.45f + randomRange(-0.25f, 0.25f)
-                val startY = 1.45f + i * 0.28f
 
-                die.position.set(startX, startY, startZ)
-                randomizeOrientationLocked(die)
-                applyThrowImpulseLocked(die, laneSign, baseAngle, clampedLevel)
+                if (hasDirection) {
+                    // Place dice slightly behind the swipe vector so they sweep cleanly across the tray
+                    val perpX = -normDirZ
+                    val perpZ = normDirX
+                    val laneOffset = if (count == 1) 0f else laneSign * 0.95f
+                    val startX = (-normDirX * 1.15f + perpX * laneOffset)
+                        .coerceIn(-(trayHalfWidth - 0.85f), trayHalfWidth - 0.85f)
+                    val startZ = (-normDirZ * 1.35f + perpZ * laneOffset)
+                        .coerceIn(-(trayHalfDepth - 0.85f), trayHalfDepth - 0.85f)
+                    val startY = 1.35f + i * 0.25f
+
+                    die.position.set(startX, startY, startZ)
+                    randomizeOrientationLocked(die)
+                    applyDirectionalThrowImpulseLocked(die, normDirX, normDirZ, clampedLevel)
+                } else {
+                    val startX = if (count == 1) {
+                        randomRange(-0.4f, 0.4f)
+                    } else {
+                        laneSign * 1.15f + randomRange(-0.15f, 0.15f)
+                    }
+                    val startZ = trayHalfDepth * 0.45f + randomRange(-0.25f, 0.25f)
+                    val startY = 1.45f + i * 0.28f
+
+                    die.position.set(startX, startY, startZ)
+                    randomizeOrientationLocked(die)
+                    applyThrowImpulseLocked(die, laneSign, baseAngle, clampedLevel)
+                }
                 die.wakeUp()
             }
 
@@ -254,6 +289,37 @@ class DicePhysicsWorld(
             randomSignedSpeed(8.5f, 16.5f) * spinScale,
             randomSignedSpeed(6.0f, 13.5f) * spinScale,
             randomSignedSpeed(8.5f, 16.5f) * spinScale
+        )
+    }
+
+    private fun applyDirectionalThrowImpulseLocked(
+        die: DieBody,
+        dirX: Float,
+        dirZ: Float,
+        powerLevel: Int
+    ) {
+        val idx = (powerLevel.coerceIn(1, 5) - 1)
+        val linearScale = LINEAR_FORCE_SCALES[idx]
+        val liftScale = LIFT_FORCE_SCALES[idx]
+        val spinScale = SPIN_FORCE_SCALES[idx]
+
+        val speed = randomRange(5.4f, 7.2f) * linearScale
+        val jitterX = randomRange(-1.1f, 1.1f)
+        val jitterZ = randomRange(-1.1f, 1.1f)
+        val upwardSpeed = randomRange(4.4f, 6.0f) * liftScale
+
+        die.linearVelocity.set(
+            dirX * speed + jitterX,
+            upwardSpeed,
+            dirZ * speed + jitterZ
+        )
+
+        // Forward rolling tumble bias aligned with swipe direction + random 3-axis spin
+        val rollSpin = randomRange(10.0f, 15.5f) * spinScale
+        die.angularVelocity.set(
+            dirZ * rollSpin + randomRange(-4.5f, 4.5f),
+            randomSignedSpeed(6.0f, 13.0f) * spinScale,
+            -dirX * rollSpin + randomRange(-4.5f, 4.5f)
         )
     }
 

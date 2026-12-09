@@ -71,11 +71,17 @@ class DiceViewModel(
     }
 
     /**
-     * Triggers a 3D physics roll (from tap, hold-release, or shake) with a brief debounce.
+     * Triggers a 3D physics roll (from tap, hold-release, swipe, or shake) with a brief debounce.
      *
-     * @param powerLevel Throw force level from 1 (normal tap) to 5 (max 5-second hold).
+     * @param powerLevel Throw force level from 1 (normal tap) to 5 (max hold).
+     * @param throwDirX Optional world-X swipe direction.
+     * @param throwDirZ Optional world-Z swipe direction.
      */
-    fun rollDice(powerLevel: Int = RollChargeState.MIN_POWER_LEVEL) {
+    fun rollDice(
+        powerLevel: Int = RollChargeState.MIN_POWER_LEVEL,
+        throwDirX: Float? = null,
+        throwDirZ: Float? = null
+    ) {
         val now = timeProvider()
         if (now - lastRollTriggerMs < rollCooldownMs) return
         lastRollTriggerMs = now
@@ -84,7 +90,22 @@ class DiceViewModel(
             RollChargeState.MAX_POWER_LEVEL
         )
         clearChargeState()
-        physicsWorld.roll(clampedLevel)
+        physicsWorld.roll(
+            powerLevel = clampedLevel,
+            throwDirX = throwDirX,
+            throwDirZ = throwDirZ
+        )
+    }
+
+    /**
+     * Triggers a directional Strong-level (Level 3) throw from a swipe/fling gesture.
+     */
+    fun rollBySwipe(dirX: Float, dirZ: Float) {
+        rollDice(
+            powerLevel = SWIPE_POWER_LEVEL,
+            throwDirX = dirX,
+            throwDirZ = dirZ
+        )
     }
 
     /**
@@ -184,14 +205,15 @@ class DiceViewModel(
 
     companion object {
         const val DEFAULT_ROLL_COOLDOWN_MS: Long = 350L
+        const val SWIPE_POWER_LEVEL: Int = 3
 
         /**
-         * Maps press-and-hold duration (0..2500 ms, 0.5s per level) into 5 discrete throw force levels:
-         * - 0..499 ms -> Level 1 (Normal)
-         * - 500..999 ms -> Level 2 (Firm)
-         * - 1000..1499 ms -> Level 3 (Strong)
-         * - 1500..1999 ms -> Level 4 (Hard)
-         * - 2000..2500 ms -> Level 5 (MAX)
+         * Maps press-and-hold duration (0..1665 ms, 1/3s per level) into 5 discrete throw force levels:
+         * - 0..332 ms -> Level 1 (Normal)
+         * - 333..665 ms -> Level 2 (Firm)
+         * - 666..998 ms -> Level 3 (Strong)
+         * - 999..1331 ms -> Level 4 (Hard)
+         * - 1332..1665 ms -> Level 5 (MAX)
          */
         fun powerLevelForHoldMs(holdDurationMs: Long): Int {
             val clamped = holdDurationMs.coerceIn(0L, RollChargeState.MAX_HOLD_DURATION_MS)

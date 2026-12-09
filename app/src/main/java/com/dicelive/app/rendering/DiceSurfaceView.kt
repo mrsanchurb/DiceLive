@@ -6,13 +6,16 @@ import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import com.dicelive.app.model.RollChargeState
 import com.dicelive.app.physics.DicePhysicsWorld
+import kotlin.math.hypot
 
 /**
  * OpenGL ES 2.0 surface hosting [DiceGLRenderer] with:
  * - Single tap: normal roll (Level 1)
- * - Press & hold (up to 5s): charges throw force across 5 levels, releases to roll
+ * - Press & hold: charges throw force across 5 levels (1/3s per level), releases to roll
+ * - Swipe / fling: throws dice along the swipe direction at Strong power (Level 3)
  * - Double tap: reset & center dice
  */
 class DiceSurfaceView(
@@ -21,9 +24,14 @@ class DiceSurfaceView(
 ) : GLSurfaceView(context) {
 
     private val renderer: DiceGLRenderer = DiceGLRenderer(physicsWorld)
+    private val density: Float = context.resources.displayMetrics.density
+    private val touchSlop: Float = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val minSwipeDistancePx: Float = 44f * density
+    private val minSwipeVelocityPxPerSec: Float = 420f * density
 
     var onTapTray: (() -> Unit)? = null
     var onDoubleTapTray: (() -> Unit)? = null
+    var onSwipeTray: ((dirX: Float, dirZ: Float) -> Unit)? = null
     var onChargeUpdate: ((holdDurationMs: Long) -> Unit)? = null
     var onChargeRelease: ((holdDurationMs: Long) -> Unit)? = null
     var onChargeCancel: (() -> Unit)? = null
@@ -32,6 +40,8 @@ class DiceSurfaceView(
     private var isCharging: Boolean = false
     private var suppressHoldUntilUp: Boolean = false
     private var pressStartMs: Long = 0L
+    private var downX: Float = 0f
+    private var downY: Float = 0f
     private var lastHapticBucket: Int = -1
 
     private val gestureDetector = GestureDetector(
@@ -53,6 +63,31 @@ class DiceSurfaceView(
                 onDoubleTapTray?.invoke()
                 return true
             }
+
+            override fun onFling(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                velocityX: Float,
+                velocityY: Float
+            ): Boolean {
+                if (isCharging) return false
+                val startEvent = e1 ?: return false
+                val dx = e2.x - startEvent.x
+                val dy = e2.y - startEvent.y
+                val distance = hypot(dx, dy)
+                val speed = hypot(velocityX, velocityY)
+
+                if (distance < minSwipeDistancePx || speed < minSwipeVelocityPxPerSec) {
+                    return false
+                }
+
+                suppressHoldUntilUp = true
+                cancelChargeInternal(notifyListener = true)
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                // Screen +X -> world +X; screen +Y (down) -> world +Z (toward viewer), -Y (up) -> -Z (away)
+                onSwipeTray?.invoke(dx / distance, dy / distance)
+                return true
+            }
         }
     )
 
@@ -68,7 +103,7 @@ class DiceSurfaceView(
                 lastHapticBucket = 0
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             } else {
-                // Fire a subtle haptic pulse as each 0.5-second level threshold is reached
+                // Fire a subtle haptic pulse as each 1/3-second level threshold is reached
                 val bucket = (elapsedMs / RollChargeState.LEVEL_STEP_DURATION_MS).toInt()
                 if (bucket > lastHapticBucket) {
                     lastHapticBucket = bucket
@@ -115,8 +150,23 @@ class DiceSurfaceView(
                 suppressHoldUntilUp = false
                 lastHapticBucket = -1
                 pressStartMs = SystemClock.uptimeMillis()
+                downX = event.x
+                downY = event.y
                 removeCallbacks(holdTickRunnable)
                 postDelayed(holdTickRunnable, RollChargeState.HOLD_ACTIVATION_MS)
+                return gestureDetector.onTouchEvent(event)
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (isCharging) {
+                    // While charging, ignore slight thumb drift so charging never aborts accidentally
+                    return true
+                }
+                // If user starts swiping before hold activates, cancel hold timer so swipe stays crisp
+                if (hypot(event.x - downX, event.y - downY) > touchSlop * 1.8f) {
+                    suppressHoldUntilUp = true
+                    removeCallbacks(holdTickRunnable)
+                }
                 return gestureDetector.onTouchEvent(event)
             }
 
@@ -150,10 +200,7 @@ class DiceSurfaceView(
             }
 
             else -> {
-                if (isCharging) {
-                    // While holding to charge, ignore slight thumb drift so charging never aborts accidentally
-                    return true
-                }
+                if (isCharging) return true
                 return gestureDetector.onTouchEvent(event)
             }
         }

@@ -48,6 +48,7 @@ fun DiceScreen(
 
     val onRollCallback by rememberUpdatedState(newValue = { viewModel.rollDice() })
     val onResetCallback by rememberUpdatedState(newValue = viewModel::resetDice)
+    val onSwipeCallback by rememberUpdatedState(newValue = viewModel::rollBySwipe)
     val onSelectCountCallback by rememberUpdatedState(newValue = viewModel::selectDiceCount)
     val onChargeUpdateCallback by rememberUpdatedState(newValue = viewModel::onChargeUpdated)
     val onChargeReleaseCallback by rememberUpdatedState(newValue = viewModel::onChargeReleased)
@@ -85,6 +86,7 @@ fun DiceScreen(
             physicsWorld = viewModel.physicsWorld,
             onTapTray = onRollCallback,
             onDoubleTapTray = onResetCallback,
+            onSwipeTray = onSwipeCallback,
             onChargeUpdate = onChargeUpdateCallback,
             onChargeRelease = onChargeReleaseCallback,
             onChargeCancel = onChargeCancelCallback,
@@ -126,6 +128,7 @@ private fun FullScreenDiceViewport(
     physicsWorld: DicePhysicsWorld,
     onTapTray: () -> Unit,
     onDoubleTapTray: () -> Unit,
+    onSwipeTray: (Float, Float) -> Unit,
     onChargeUpdate: (Long) -> Unit,
     onChargeRelease: (Long) -> Unit,
     onChargeCancel: () -> Unit,
@@ -135,6 +138,7 @@ private fun FullScreenDiceViewport(
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnTap by rememberUpdatedState(newValue = onTapTray)
     val latestOnDoubleTap by rememberUpdatedState(newValue = onDoubleTapTray)
+    val latestOnSwipe by rememberUpdatedState(newValue = onSwipeTray)
     val latestOnChargeUpdate by rememberUpdatedState(newValue = onChargeUpdate)
     val latestOnChargeRelease by rememberUpdatedState(newValue = onChargeRelease)
     val latestOnChargeCancel by rememberUpdatedState(newValue = onChargeCancel)
@@ -172,6 +176,7 @@ private fun FullScreenDiceViewport(
             update = { view ->
                 view.onTapTray = { latestOnTap() }
                 view.onDoubleTapTray = { latestOnDoubleTap() }
+                view.onSwipeTray = { dx, dz -> latestOnSwipe(dx, dz) }
                 view.onChargeUpdate = { holdMs -> latestOnChargeUpdate(holdMs) }
                 view.onChargeRelease = { holdMs -> latestOnChargeRelease(holdMs) }
                 view.onChargeCancel = { latestOnChargeCancel() }
