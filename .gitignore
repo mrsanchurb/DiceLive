@@ -8,3 +8,6 @@
 .externalNativeBuild
 .cxx
 /app/build
+description.md
+aware.md
+
