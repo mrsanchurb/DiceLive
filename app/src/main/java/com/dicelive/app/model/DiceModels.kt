@@ -30,7 +30,7 @@ data class DieResult(
 )
 
 /**
- * Live state of a press-and-hold power charge (5 levels across 0..5 seconds).
+ * Live state of a press-and-hold power charge (5 levels, 0.5s per level, 2.5s max).
  */
 data class RollChargeState(
     val isCharging: Boolean = false,
@@ -40,8 +40,9 @@ data class RollChargeState(
     companion object {
         const val MIN_POWER_LEVEL: Int = 1
         const val MAX_POWER_LEVEL: Int = 5
-        const val MAX_HOLD_DURATION_MS: Long = 5_000L
-        const val HOLD_ACTIVATION_MS: Long = 220L
+        const val LEVEL_STEP_DURATION_MS: Long = 500L
+        const val MAX_HOLD_DURATION_MS: Long = LEVEL_STEP_DURATION_MS * MAX_POWER_LEVEL // 2,500 ms
+        const val HOLD_ACTIVATION_MS: Long = 200L
     }
 }
 

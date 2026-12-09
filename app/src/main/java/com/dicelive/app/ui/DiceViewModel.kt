@@ -186,16 +186,16 @@ class DiceViewModel(
         const val DEFAULT_ROLL_COOLDOWN_MS: Long = 350L
 
         /**
-         * Maps press-and-hold duration (0..5000 ms) into 5 discrete throw force levels:
-         * - 0..999 ms -> Level 1 (Normal)
-         * - 1000..1999 ms -> Level 2
-         * - 2000..2999 ms -> Level 3
-         * - 3000..3999 ms -> Level 4
-         * - 4000..5000 ms -> Level 5 (Max)
+         * Maps press-and-hold duration (0..2500 ms, 0.5s per level) into 5 discrete throw force levels:
+         * - 0..499 ms -> Level 1 (Normal)
+         * - 500..999 ms -> Level 2 (Firm)
+         * - 1000..1499 ms -> Level 3 (Strong)
+         * - 1500..1999 ms -> Level 4 (Hard)
+         * - 2000..2500 ms -> Level 5 (MAX)
          */
         fun powerLevelForHoldMs(holdDurationMs: Long): Int {
             val clamped = holdDurationMs.coerceIn(0L, RollChargeState.MAX_HOLD_DURATION_MS)
-            val rawLevel = (clamped / 1_000L).toInt() + 1
+            val rawLevel = (clamped / RollChargeState.LEVEL_STEP_DURATION_MS).toInt() + 1
             return rawLevel.coerceIn(
                 RollChargeState.MIN_POWER_LEVEL,
                 RollChargeState.MAX_POWER_LEVEL

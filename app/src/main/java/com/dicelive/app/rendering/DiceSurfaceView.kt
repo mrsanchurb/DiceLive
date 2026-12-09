@@ -68,8 +68,8 @@ class DiceSurfaceView(
                 lastHapticBucket = 0
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             } else {
-                // Fire a subtle haptic pulse as each 1-second level threshold is reached (1s..5s)
-                val bucket = (elapsedMs / 1_000L).toInt()
+                // Fire a subtle haptic pulse as each 0.5-second level threshold is reached
+                val bucket = (elapsedMs / RollChargeState.LEVEL_STEP_DURATION_MS).toInt()
                 if (bucket > lastHapticBucket) {
                     lastHapticBucket = bucket
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

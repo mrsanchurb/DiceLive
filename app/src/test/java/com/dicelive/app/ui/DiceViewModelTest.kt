@@ -102,16 +102,16 @@ class DiceViewModelTest {
     }
 
     @Test
-    fun `powerLevelForHoldMs maps zero to five seconds across five levels`() {
+    fun `powerLevelForHoldMs maps half-second steps across five levels up to 2_5s max`() {
         assertEquals(1, DiceViewModel.powerLevelForHoldMs(0L))
-        assertEquals(1, DiceViewModel.powerLevelForHoldMs(999L))
-        assertEquals(2, DiceViewModel.powerLevelForHoldMs(1_000L))
-        assertEquals(2, DiceViewModel.powerLevelForHoldMs(1_999L))
-        assertEquals(3, DiceViewModel.powerLevelForHoldMs(2_500L))
-        assertEquals(4, DiceViewModel.powerLevelForHoldMs(3_200L))
-        assertEquals(5, DiceViewModel.powerLevelForHoldMs(4_000L))
+        assertEquals(1, DiceViewModel.powerLevelForHoldMs(499L))
+        assertEquals(2, DiceViewModel.powerLevelForHoldMs(500L))
+        assertEquals(2, DiceViewModel.powerLevelForHoldMs(999L))
+        assertEquals(3, DiceViewModel.powerLevelForHoldMs(1_250L))
+        assertEquals(4, DiceViewModel.powerLevelForHoldMs(1_600L))
+        assertEquals(5, DiceViewModel.powerLevelForHoldMs(2_000L))
+        assertEquals(5, DiceViewModel.powerLevelForHoldMs(2_500L))
         assertEquals(5, DiceViewModel.powerLevelForHoldMs(5_000L))
-        assertEquals(5, DiceViewModel.powerLevelForHoldMs(9_000L))
     }
 
     @Test
@@ -120,7 +120,7 @@ class DiceViewModelTest {
         val world = DicePhysicsWorld(random = Random(88))
         val vm = DiceViewModel(physicsWorld = world, timeProvider = { nowMs })
 
-        vm.onChargeUpdated(holdDurationMs = 2_500L)
+        vm.onChargeUpdated(holdDurationMs = 1_250L)
         assertTrue(vm.uiState.value.chargeState.isCharging)
         assertEquals(3, vm.uiState.value.chargeState.powerLevel)
         assertEquals(0.5f, vm.uiState.value.chargeState.progress, 0.001f)
@@ -129,11 +129,11 @@ class DiceViewModelTest {
         assertEquals(false, vm.uiState.value.chargeState.isCharging)
         assertEquals(RollStatus.READY, vm.uiState.value.rollStatus)
 
-        vm.onChargeUpdated(holdDurationMs = 5_000L)
+        vm.onChargeUpdated(holdDurationMs = 2_500L)
         assertEquals(5, vm.uiState.value.chargeState.powerLevel)
         assertEquals(1.0f, vm.uiState.value.chargeState.progress, 0.001f)
 
-        vm.onChargeReleased(holdDurationMs = 5_000L)
+        vm.onChargeReleased(holdDurationMs = 2_500L)
         assertEquals(false, vm.uiState.value.chargeState.isCharging)
         assertEquals(RollStatus.ROLLING, vm.uiState.value.rollStatus)
     }
